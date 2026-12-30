@@ -11,6 +11,7 @@ import {
   resolveUiFont,
   useThemeTokens,
   type ExtendedThemeTokens,
+  type HostThemeFontSize,
 } from "./components/theme-tokens";
 import { SettingsPreview } from "./settings-preview";
 import {
@@ -508,7 +509,8 @@ function textSizeValue(scale: number): (typeof TEXT_SIZE_OPTIONS)[number]["value
 export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
   const preferences = useEnhancerPreferences();
   const storageError = useEnhancerPreferencesError();
-  const tokens = useThemeTokens(theme.colors, preferences);
+  const hostFontSize = (theme as PluginSurfaceProps["theme"] & { fontSize?: HostThemeFontSize }).fontSize;
+  const tokens = useThemeTokens(theme.colors, preferences, hostFontSize);
   const [wide, setWide] = useState(false);
   const preview = (
     <View style={wide ? styles.previewColumn : styles.stackedPreview}>

@@ -3,6 +3,8 @@ export interface HostAppSettings {
   uiFontFamily?: unknown;
   monoFontFamily?: unknown;
   codeFontSize?: unknown;
+  contentFontSize?: unknown;
+  uiBaseFontSize?: unknown;
   chatDisplay?: unknown;
   toolCallDetailLevel?: unknown;
   compactToolCalls?: unknown;

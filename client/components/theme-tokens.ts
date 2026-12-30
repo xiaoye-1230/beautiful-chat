@@ -9,9 +9,24 @@ import {
   ACCENT_PRESETS,
 } from "../preferences";
 import { readHostAppSettings } from "../host-settings";
-import { DEFAULT_HOST_CODE_FONT_SIZE, useHostCodeFontSize } from "../host-appearance";
+import {
+  DEFAULT_HOST_CODE_FONT_SIZE,
+  useHostCodeFontSize,
+  useHostContentFontSize,
+} from "../host-appearance";
 
 export type PluginSurfaceColors = PluginTheme["colors"];
+
+export interface HostThemeFontSize {
+  content?: number;
+  code?: number;
+}
+
+/** Reads `theme.fontSize` when the host supplies it (Paseo >= 0.19). */
+export function readThemeFontSize(theme: PluginTheme): HostThemeFontSize | undefined {
+  const candidate = (theme as PluginTheme & { fontSize?: HostThemeFontSize }).fontSize;
+  return candidate && typeof candidate === "object" ? candidate : undefined;
+}
 
 /**
  * Corner rounding, in three tiers: outer card, inner block, small chip. Each
@@ -163,6 +178,11 @@ export interface ExtendedThemeTokens {
   codeFontSize: number;
   /** The 1.5 leading Paseo gives its own code, scaled by the line spacing. */
   codeLineHeight: number;
+  /**
+   * Paseo's Content size scaled by `textScale`, or null when the host does not
+   * expose one and the renderer should keep its authored default.
+   */
+  contentFontSize: number | null;
   /** The reader's text size multiplier; 1 renders the authored sizes. */
   textScale: number;
   /**
@@ -309,6 +329,7 @@ export function buildThemeTokens(
   colors: PluginSurfaceColors,
   preferences: EnhancerPreferences = DEFAULT_PREFERENCES,
   codeFontSize: number = DEFAULT_HOST_CODE_FONT_SIZE,
+  contentFontSize: number | null = null,
 ): ExtendedThemeTokens {
   const codeFonts = resolveCodeFonts(preferences);
   const isDark = isDarkSurface(colors.surface0);
@@ -326,6 +347,10 @@ export function buildThemeTokens(
   const textScale = preferences.textScale;
   const fs = (base: number) => Math.round(base * textScale * 2) / 2;
   const scaledCodeFontSize = fs(codeFontSize);
+  const scaledContentFontSize =
+    typeof contentFontSize === "number" && Number.isFinite(contentFontSize) && contentFontSize > 0
+      ? fs(contentFontSize)
+      : null;
   const markBase =
     preferences.markColor === "custom"
       ? preferences.markCustomColor
@@ -343,6 +368,7 @@ export function buildThemeTokens(
     fontUi: resolveUiFont(preferences),
     codeFontSize: scaledCodeFontSize,
     codeLineHeight: Math.round(scaledCodeFontSize * 1.5 * leading),
+    contentFontSize: scaledContentFontSize,
     textScale,
     fs,
 
@@ -422,15 +448,26 @@ export function buildThemeTokens(
   };
 }
 
-/** Tokens for a surface, kept in step with the host's Code size when Use Paseo fonts is on. */
+function validHostFontSize(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Tokens for a surface, kept in step with Paseo's Content size and, when Use
+ * Paseo fonts is on, its Code size.
+ */
 export function useThemeTokens(
   colors: PluginSurfaceColors,
   preferences: EnhancerPreferences,
+  hostFontSize?: HostThemeFontSize,
 ): ExtendedThemeTokens {
   const hostCodeFontSize = useHostCodeFontSize();
-  const codeFontSize = preferences.hostFonts ? hostCodeFontSize : DEFAULT_HOST_CODE_FONT_SIZE;
+  const hostContentFontSize = useHostContentFontSize();
+  const resolvedCode = validHostFontSize(hostFontSize?.code) ?? hostCodeFontSize;
+  const codeFontSize = preferences.hostFonts ? resolvedCode : DEFAULT_HOST_CODE_FONT_SIZE;
+  const contentFontSize = validHostFontSize(hostFontSize?.content) ?? hostContentFontSize;
   return useMemo(
-    () => buildThemeTokens(colors, preferences, codeFontSize),
-    [colors, preferences, codeFontSize],
+    () => buildThemeTokens(colors, preferences, codeFontSize, contentFontSize),
+    [colors, preferences, codeFontSize, contentFontSize],
   );
 }

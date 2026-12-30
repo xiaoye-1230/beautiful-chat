@@ -576,8 +576,18 @@ function useUserMessageStyles(
       },
       text: {
         fontFamily: tokens.fontUi,
-        fontSize: tokens.fs(13.5),
-        lineHeight: tokens.fs(20) * tokens.leading,
+        fontSize:
+          typeof tokens.contentFontSize === "number" &&
+          Number.isFinite(tokens.contentFontSize) &&
+          tokens.contentFontSize > 0
+            ? tokens.contentFontSize
+            : tokens.fs(13.5),
+        lineHeight:
+          typeof tokens.contentFontSize === "number" &&
+          Number.isFinite(tokens.contentFontSize) &&
+          tokens.contentFontSize > 0
+            ? Math.round(tokens.contentFontSize * (20 / 13.5)) * tokens.leading
+            : tokens.fs(20) * tokens.leading,
         color: tokens.foreground,
       },
       foldButton: {

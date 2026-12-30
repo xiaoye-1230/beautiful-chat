@@ -86,15 +86,15 @@ const VARIANT_METRICS: Record<MarkdownVariant, VariantMetrics> = {
   // without reading it.
   document: {
     bodySize: 13.5,
-    bodyLineHeight: 22.5,
+    bodyLineHeight: 24.5,
     mono: false,
-    blockGap: 13,
-    headingSizes: [23, 18.5, 15.5, 13],
-    headingGap: 9,
+    blockGap: 16,
+    headingSizes: [23, 18.5, 16, 14.5],
+    headingGap: 15,
     headingRule: true,
     headingHash: false,
     markerWidth: 20,
-    itemGap: 6,
+    itemGap: 11,
     indentStep: 18,
     tableGap: 18,
     columnMin: 60,
@@ -111,7 +111,7 @@ const VARIANT_METRICS: Record<MarkdownVariant, VariantMetrics> = {
     bodyLineHeight: 19,
     mono: false,
     blockGap: 7,
-    headingSizes: [16.5, 14.5, 13.5, 12],
+    headingSizes: [16.5, 14.5, 13.5, 13],
     headingGap: 4,
     headingRule: false,
     headingHash: false,
@@ -133,7 +133,7 @@ const VARIANT_METRICS: Record<MarkdownVariant, VariantMetrics> = {
     bodyLineHeight: 17.5,
     mono: true,
     blockGap: 9,
-    headingSizes: [14.5, 13.5, 12.5, 12],
+    headingSizes: [14.5, 13.5, 12.5, 12.5],
     headingGap: 7,
     headingRule: false,
     headingHash: true,
@@ -158,30 +158,46 @@ function variantMetrics(
   variant: MarkdownVariant,
   codeFontSize: number,
   textScale: number,
+  contentFontSize?: number | null,
 ): VariantMetrics {
   const base = VARIANT_METRICS[variant];
-  // `codeFontSize` already carries the text size, so a code-face body scales
-  // through it; any other body scales by the text size directly.
-  const scale = base.mono ? codeFontSize / base.bodySize : textScale;
-  if (scale === 1 && textScale === 1) return base;
+  const validContentSize =
+    typeof contentFontSize === "number" && Number.isFinite(contentFontSize) && contentFontSize > 0
+      ? contentFontSize
+      : null;
+  // `codeFontSize` and `contentFontSize` already carry `textScale`. A code-face
+  // body scales through `codeFontSize`; prose follows Paseo's Content size when
+  // set (anchored on `document` body size so `compact` stays slightly tighter),
+  // or falls back to `textScale` directly.
+  const scale = base.mono
+    ? codeFontSize / base.bodySize
+    : validContentSize !== null
+      ? validContentSize / VARIANT_METRICS.document.bodySize
+      : textScale;
+  const spacingScale = !base.mono && validContentSize !== null ? scale : textScale;
+  if (scale === 1 && spacingScale === 1) return base;
   // Headings snap to half points, like the hand-set sizes they replace.
   const scaled = (size: number) => Math.round(size * scale * 2) / 2;
   const [size1, size2, size3, size4] = base.headingSizes;
   return {
     ...base,
-    bodySize: base.mono ? codeFontSize : scaled(base.bodySize),
+    bodySize: base.mono
+      ? codeFontSize
+      : validContentSize !== null && variant === "document"
+        ? validContentSize
+        : scaled(base.bodySize),
     bodyLineHeight: Math.round(base.bodyLineHeight * scale),
     headingSizes: [scaled(size1), scaled(size2), scaled(size3), scaled(size4)],
     // Spacing follows the text size: a larger body inside the authored gaps
     // reads cramped, and the column estimates derive from it too.
-    blockGap: base.blockGap * textScale,
-    headingGap: base.headingGap * textScale,
-    markerWidth: base.markerWidth * textScale,
-    itemGap: base.itemGap * textScale,
-    indentStep: base.indentStep * textScale,
-    tableGap: base.tableGap * textScale,
-    columnMin: base.columnMin * textScale,
-    columnMax: base.columnMax * textScale,
+    blockGap: base.blockGap * spacingScale,
+    headingGap: base.headingGap * spacingScale,
+    markerWidth: base.markerWidth * spacingScale,
+    itemGap: base.itemGap * spacingScale,
+    indentStep: base.indentStep * spacingScale,
+    tableGap: base.tableGap * spacingScale,
+    columnMin: base.columnMin * spacingScale,
+    columnMax: base.columnMax * spacingScale,
   };
 }
 
@@ -288,8 +304,8 @@ export function MarkdownView({
     [text, marks, prompt],
   );
   const metrics = useMemo(
-    () => variantMetrics(variant, tokens.codeFontSize, tokens.textScale),
-    [variant, tokens.codeFontSize, tokens.textScale],
+    () => variantMetrics(variant, tokens.codeFontSize, tokens.textScale, tokens.contentFontSize),
+    [variant, tokens.codeFontSize, tokens.textScale, tokens.contentFontSize],
   );
   const styles = useMemo(() => buildStyles(tokens, metrics), [tokens, metrics]);
   const context = useMemo<RenderContext>(
@@ -884,6 +900,10 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
   // The terminal variant's headings sit within a point of body size, so the
   // accent on h1 and the hash run carry the hierarchy that size cannot.
   const topColor = metrics.headingHash ? tokens.accent : tokens.foreground;
+  // Slightly softer charcoal for running prose so full-ink headings and bold
+  // spans stand out cleanly without harsh contrast jumps.
+  const bodyColor = withAlpha(tokens.foreground, 0.92);
+  const markerColor = withAlpha(tokens.accent, tokens.isDark ? 0.85 : 0.78);
 
   return StyleSheet.create({
     root: {
@@ -924,11 +944,9 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
     h4: {
       fontFamily: bodyFont,
       fontSize: size4,
-      lineHeight: size4 * 1.4,
+      lineHeight: size4 * 1.38,
       fontWeight: "600",
-      letterSpacing: 0.7,
-      textTransform: "uppercase",
-      color: tokens.foregroundMuted,
+      color: tokens.foreground,
     },
     headingHash: {
       color: tokens.accent,
@@ -943,7 +961,7 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
       fontFamily: bodyFont,
       fontSize: metrics.bodySize,
       lineHeight: metrics.bodyLineHeight,
-      color: tokens.foreground,
+      color: bodyColor,
     },
     plain: {
       fontFamily: tokens.fontMono,
@@ -968,7 +986,7 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
       fontFamily: bodyFont,
       fontSize: metrics.bodySize,
       lineHeight: metrics.bodyLineHeight,
-      color: tokens.foregroundMuted,
+      color: markerColor,
       ...unselectable,
     },
     markerOrdered: {
@@ -978,7 +996,8 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
       lineHeight: metrics.bodyLineHeight,
       textAlign: "right",
       paddingRight: MARKER_GAP,
-      color: tokens.foregroundMuted,
+      fontWeight: "500",
+      color: markerColor,
       fontVariant: ["tabular-nums"],
       ...unselectable,
     },
@@ -994,7 +1013,7 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
       fontFamily: bodyFont,
       fontSize: metrics.bodySize,
       lineHeight: metrics.bodyLineHeight,
-      color: tokens.foreground,
+      color: bodyColor,
     },
     itemTextDone: {
       flex: 1,
@@ -1006,13 +1025,13 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
     },
     quote: {
       borderLeftWidth: 3,
-      borderLeftColor: withAlpha(tokens.foregroundMuted, 0.45),
-      backgroundColor: withAlpha(tokens.foregroundMuted, 0.06),
+      borderLeftColor: withAlpha(tokens.accent, tokens.isDark ? 0.6 : 0.55),
+      backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.06 : 0.035),
       borderRadius: 6,
-      paddingLeft: 12,
-      paddingRight: 10,
-      paddingVertical: 8,
-      gap: metrics.blockGap,
+      paddingLeft: 14,
+      paddingRight: 14,
+      paddingVertical: 11,
+      gap: Math.max(10, metrics.blockGap - 3),
     },
     codeBlock: {
       marginVertical: 1,
@@ -1063,7 +1082,7 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
     cellCenter: { textAlign: "center" },
     cellRight: { textAlign: "right" },
     strong: {
-      fontWeight: "700",
+      fontWeight: "600",
       color: tokens.strongColor ?? tokens.foreground,
     },
     emphasis: {

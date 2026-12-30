@@ -13,19 +13,30 @@ export const DEFAULT_HOST_CODE_FONT_SIZE = 12;
  * which makes that rewrite the change signal. iOS and Android have neither
  * localStorage nor a stylesheet, so they keep the default.
  */
+function validFontSize(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
 function readCodeFontSize(): number {
-  const size = readHostAppSettings().codeFontSize;
-  return typeof size === "number" && size > 0 ? size : DEFAULT_HOST_CODE_FONT_SIZE;
+  return validFontSize(readHostAppSettings().codeFontSize) ?? DEFAULT_HOST_CODE_FONT_SIZE;
+}
+
+function readContentFontSize(): number | null {
+  const settings = readHostAppSettings();
+  return validFontSize(settings.contentFontSize) ?? validFontSize(settings.uiBaseFontSize);
 }
 
 let codeFontSize = readCodeFontSize();
+let contentFontSize = readContentFontSize();
 const listeners = new Set<() => void>();
 let stopWatching: (() => void) | undefined;
 
 function refresh(): void {
-  const next = readCodeFontSize();
-  if (next === codeFontSize) return;
-  codeFontSize = next;
+  const nextCode = readCodeFontSize();
+  const nextContent = readContentFontSize();
+  if (nextCode === codeFontSize && nextContent === contentFontSize) return;
+  codeFontSize = nextCode;
+  contentFontSize = nextContent;
   for (const listener of listeners) listener();
 }
 
@@ -62,5 +73,13 @@ export function useHostCodeFontSize(): number {
     subscribe,
     () => codeFontSize,
     () => codeFontSize,
+  );
+}
+
+export function useHostContentFontSize(): number | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => contentFontSize,
+    () => contentFontSize,
   );
 }
