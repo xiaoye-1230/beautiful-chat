@@ -870,8 +870,8 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
 
           <Section title="Timeline" tokens={tokens}>
             <ToggleRow
-              title="Hide intermediate steps"
-              description="Hide routine tool calls, reasoning summaries, and checklists while running and after completion. Failed calls and agent questions stay visible. Toggle anytime from the composer pill."
+              title="Fold process per turn"
+              description="Fold routine tool calls, reasoning summaries, and checklists into a single collapsed summary under each prompt while running and after completion. Click a turn's summary to expand it in place; failed calls and agent questions stay visible."
               value={preferences.hideProcess}
               onChange={(hideProcess) => updateEnhancerPreferences({ hideProcess })}
               tokens={tokens}

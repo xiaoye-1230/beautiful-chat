@@ -40,6 +40,7 @@ import {
   useReasoningRowVisible,
 } from "./components/reasoning-live";
 import { AssistantFooter } from "./components/turn-footer";
+import { TurnProcessBar } from "./components/turn-process";
 import { SystemCard } from "./components/system-card";
 import { parseSystemEnvelope } from "./system-envelope";
 import { useIsTimelineTail } from "./timeline-tail";
@@ -478,6 +479,9 @@ export function LiveUserMessageRenderer({
   usePointerGlow(preferences.pointerGlow);
   useFrostedGlass(preferences.frostedGlass);
   const paseo = usePaseo();
+  const revealPath = useRpc(revealPathRpc);
+  const toast = useOptionalToast();
+  const workspaceId = useAgent(agentId, (agent) => agent.workspaceId);
   const handle = useMemo(() => paseo.agents.ref(agentId), [paseo, agentId]);
 
   // Decided once, on mount: a replayed turn must not borrow later figures.
@@ -532,13 +536,32 @@ export function LiveUserMessageRenderer({
     };
   }, [handle, observedLive, frozen, running, snapshot?.updatedAt]);
 
+  const cwd = snapshot?.cwd;
+  const revealFile = useCallback(
+    (path: string) => {
+      if (openInWorkspaceFilePanel(workspaceId, path, cwd)) return;
+      void revealPath({ cwd: cwd ?? "", path, agentId })
+        .then((result) => {
+          if (result?.error) toast?.error(`Could not open ${path}: ${result.error}`);
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          toast?.error(`Could not open ${path}: ${message}`);
+        });
+    },
+    [agentId, cwd, revealPath, toast, workspaceId],
+  );
+
   // The same envelopes reach this item kind on some hosts and on history
   // replay. A job result is not something the user said, so it never takes the
   // user bubble.
   const envelope = useMemo(() => parseSystemEnvelope(item.data.text), [item.data.text]);
 
   return (
-    <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId), promptRowAnchor(item.data.messageId))}>
+    <View
+      {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId), promptRowAnchor(item.data.messageId))}
+      style={{ marginBottom: 14 }}
+    >
       {envelope ? (
         <SystemCard envelope={envelope} tokens={tokens} />
       ) : (
@@ -555,6 +578,20 @@ export function LiveUserMessageRenderer({
           animateEntrance={animateEntrance}
         />
       )}
+      {preferences.hideProcess ? (
+        <TurnProcessBar
+          agentId={agentId}
+          anchor={{
+            messageId: item.data.messageId,
+            clientMessageId: item.data.clientMessageId,
+            text: item.data.text,
+            timestampMs: timestamp.getTime(),
+          }}
+          tokens={tokens}
+          agentRunning={running}
+          onRevealPath={revealFile}
+        />
+      ) : null}
       <ChecklistFeed agentId={agentId} />
       <ReasoningFeed agentId={agentId} />
       <TimelineTailHub

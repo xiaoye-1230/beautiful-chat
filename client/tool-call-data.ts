@@ -63,6 +63,28 @@ export interface ToolCallSourceItem {
   metadata?: Record<string, unknown>;
 }
 
+const IMPORTANT_HIDDEN_TOOLS = new Set([
+  "ask",
+  "ask_question",
+  "ask_user",
+  "askuserquestion",
+]);
+
+/**
+ * Tool calls that stay visible on the main timeline even when intermediate
+ * process steps are folded into a per-turn summary bar.
+ */
+export function shouldKeepToolWhenHidden(item: {
+  name: string;
+  status: string;
+  error?: unknown;
+}): boolean {
+  if (item.status === "failed") return true;
+  if (typeof item.error === "string" && item.error.trim().length > 0) return true;
+  if (item.error && typeof item.error === "object") return true;
+  return IMPORTANT_HIDDEN_TOOLS.has(item.name.trim().toLowerCase());
+}
+
 export function buildToolCallPayload(
   item: ToolCallSourceItem,
   phase: string,

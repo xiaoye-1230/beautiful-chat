@@ -1,8 +1,6 @@
-import type { ComponentType } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { z } from "zod";
 import { BeautifulChatSettingsPage } from "./client/settings-page";
-import { ProcessVisibilityPill } from "./client/components/process-pill";
 import { embedFonts } from "./client/components/embed-fonts";
 import { installFrostedGlass } from "./client/components/frosted";
 import { installShimmer } from "./client/components/shimmer";
@@ -31,7 +29,7 @@ import {
   reasoningKey,
   subscribeSupersededReasoning,
 } from "./client/components/reasoning-live";
-import { buildToolCallPayload } from "./client/tool-call-data";
+import { buildToolCallPayload, shouldKeepToolWhenHidden } from "./client/tool-call-data";
 import {
   LiveToolCallRenderer,
   LiveReasoningRenderer,
@@ -47,30 +45,6 @@ type JsonValue = boolean | null | number | string | JsonValue[] | { [key: string
 // indent, backticks or tildes), mirroring the fence languages generative-UI
 // plugins accept. Matched case-insensitively; `uix`-style suffixes don't count.
 const GENUI_FENCE = /(?:^|\n) {0,3}(?:`{3,}|~{3,})[ \t]*(?:ui|app)(?![A-Za-z0-9_-])/i;
-
-const IMPORTANT_HIDDEN_TOOLS = new Set([
-  "ask",
-  "ask_question",
-  "ask_user",
-  "askuserquestion",
-]);
-
-function shouldKeepToolWhenHidden(item: {
-  name: string;
-  status: string;
-  error?: unknown;
-}): boolean {
-  if (item.status === "failed") return true;
-  if (typeof item.error === "string" && item.error.trim().length > 0) return true;
-  if (item.error && typeof item.error === "object") return true;
-  return IMPORTANT_HIDDEN_TOOLS.has(item.name.trim().toLowerCase());
-}
-
-type ComposerPillRegistrar = (item: {
-  id: string;
-  title: string;
-  Component: ComponentType;
-}) => () => void;
 
 function toJsonValue(value: unknown): JsonValue {
   return value as JsonValue;
@@ -103,18 +77,6 @@ export default function contribute(client: PluginClientContext) {
     icon: "Blocks",
     Component: BeautifulChatSettingsPage,
   });
-
-  const addComposerPillItem = (
-    client as PluginClientContext & { addComposerPillItem?: ComposerPillRegistrar }
-  ).addComposerPillItem;
-  const removeProcessPill =
-    typeof addComposerPillItem === "function"
-      ? addComposerPillItem.call(client, {
-          id: "process-visibility",
-          title: "工作过程",
-          Component: ProcessVisibilityPill,
-        })
-      : () => {};
 
   let hideProcess = getEnhancerPreferences().hideProcess;
   let foldsToolCalls = !hideProcess && getEnhancerPreferences().paseoToolFolding && hostFoldsToolCalls();
@@ -508,6 +470,5 @@ export default function contribute(client: PluginClientContext) {
     removeAssistantRenderer();
     removeErrorTransformer();
     removeNoticeRenderer();
-    removeProcessPill();
   };
 }
