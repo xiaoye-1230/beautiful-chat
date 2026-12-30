@@ -139,6 +139,8 @@ export interface EnhancerPreferences {
   paseoToolFolding: boolean;
   /** Show reasoning while Paseo folds tool calls. */
   overviewReasoning: boolean;
+  /** Hide routine tool calls, reasoning summaries, and checklists until toggled open. */
+  hideProcess: boolean;
   /** Tool card groups that fold shut once their call finishes. */
   collapseTools: CollapsibleToolGroup[];
   /** A finished card at or under this many lines stays open. Zero folds them all. */
@@ -192,6 +194,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   markdownVariant: "document",
   paseoToolFolding: false,
   overviewReasoning: true,
+  hideProcess: true,
   collapseTools: [...COLLAPSIBLE_TOOL_GROUPS],
   collapseLineLimit: 0,
   expandWhileRunning: true,

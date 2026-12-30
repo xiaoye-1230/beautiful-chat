@@ -869,6 +869,13 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
           </Section>
 
           <Section title="Timeline" tokens={tokens}>
+            <ToggleRow
+              title="Hide intermediate steps"
+              description="Hide routine tool calls, reasoning summaries, and checklists while running and after completion. Failed calls and agent questions stay visible. Toggle anytime from the composer pill."
+              value={preferences.hideProcess}
+              onChange={(hideProcess) => updateEnhancerPreferences({ hideProcess })}
+              tokens={tokens}
+            />
             <MultiChoiceRow<CollapsibleToolGroup>
               title="Collapse when finished"
               description="Fold the selected tool groups after completion. Failed calls and agent questions stay open, and each header still opens or closes its card."

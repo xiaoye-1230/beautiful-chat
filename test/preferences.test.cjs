@@ -504,3 +504,58 @@ test("userBubbleVariant defaults to glass and persists all four variants", async
 
   assert.throws(() => first.updateEnhancerPreferences({ userBubbleVariant: "unknown" }));
 });
+
+test("hideProcess defaults to true, keeps failed and ask calls, and toggles live", async () => {
+  const server = host();
+  const h = harness("web");
+  const cleanup = h.contribute(server.rpc);
+  try {
+    await h.preferences.initializeEnhancerPreferences(server.rpc);
+    assert.equal(h.preferences.getEnhancerPreferences().hideProcess, true);
+
+    const tool = () => h.transformers.get("omp-enhanced-tool-call");
+    const reasoning = () => h.transformers.get("omp-enhanced-reasoning");
+    const todo = () => h.transformers.get("omp-enhanced-todo");
+
+    assert.deepEqual(
+      tool().transform({ item: { type: "tool_call", name: "read", status: "running" }, phase: "streaming" }),
+      { items: [] },
+    );
+    assert.deepEqual(
+      reasoning().transform({ item: { type: "reasoning", text: "Thinking..." }, phase: "streaming" }),
+      { items: [] },
+    );
+    assert.deepEqual(
+      todo().transform({ item: { type: "todo", items: [{ text: "Step 1", done: false }] }, phase: "streaming" }),
+      { items: [] },
+    );
+
+    const failed = tool().transform({
+      item: { type: "tool_call", name: "bash", status: "failed", error: "exit 1" },
+      phase: "complete",
+    });
+    assert.equal(failed.items.length, 1);
+
+    const ask = tool().transform({
+      item: { type: "tool_call", name: "ask_question", status: "running" },
+      phase: "streaming",
+    });
+    assert.equal(ask.items.length, 1);
+
+    await h.preferences.updateEnhancerPreferences({ hideProcess: false, liveChecklist: false });
+    assert.equal(
+      tool().transform({ item: { type: "tool_call", name: "read", status: "running" }, phase: "streaming" }).items.length,
+      1,
+    );
+    assert.equal(
+      reasoning().transform({ item: { type: "reasoning", text: "Thinking..." }, phase: "streaming" }).items.length,
+      1,
+    );
+    assert.equal(
+      todo().transform({ item: { type: "todo", items: [{ text: "Step 1", done: false }] }, phase: "streaming" }).items.length,
+      1,
+    );
+  } finally {
+    cleanup();
+  }
+});

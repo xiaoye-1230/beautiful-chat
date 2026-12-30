@@ -1,6 +1,8 @@
+import type { ComponentType } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { z } from "zod";
 import { BeautifulChatSettingsPage } from "./client/settings-page";
+import { ProcessVisibilityPill } from "./client/components/process-pill";
 import { embedFonts } from "./client/components/embed-fonts";
 import { installFrostedGlass } from "./client/components/frosted";
 import { installShimmer } from "./client/components/shimmer";
@@ -46,6 +48,30 @@ type JsonValue = boolean | null | number | string | JsonValue[] | { [key: string
 // plugins accept. Matched case-insensitively; `uix`-style suffixes don't count.
 const GENUI_FENCE = /(?:^|\n) {0,3}(?:`{3,}|~{3,})[ \t]*(?:ui|app)(?![A-Za-z0-9_-])/i;
 
+const IMPORTANT_HIDDEN_TOOLS = new Set([
+  "ask",
+  "ask_question",
+  "ask_user",
+  "askuserquestion",
+]);
+
+function shouldKeepToolWhenHidden(item: {
+  name: string;
+  status: string;
+  error?: unknown;
+}): boolean {
+  if (item.status === "failed") return true;
+  if (typeof item.error === "string" && item.error.trim().length > 0) return true;
+  if (item.error && typeof item.error === "object") return true;
+  return IMPORTANT_HIDDEN_TOOLS.has(item.name.trim().toLowerCase());
+}
+
+type ComposerPillRegistrar = (item: {
+  id: string;
+  title: string;
+  Component: ComponentType;
+}) => () => void;
+
 function toJsonValue(value: unknown): JsonValue {
   return value as JsonValue;
 }
@@ -78,8 +104,21 @@ export default function contribute(client: PluginClientContext) {
     Component: BeautifulChatSettingsPage,
   });
 
-  let foldsToolCalls = getEnhancerPreferences().paseoToolFolding && hostFoldsToolCalls();
-  let hidesReasoning = foldsToolCalls && !getEnhancerPreferences().overviewReasoning;
+  const addComposerPillItem = (
+    client as PluginClientContext & { addComposerPillItem?: ComposerPillRegistrar }
+  ).addComposerPillItem;
+  const removeProcessPill =
+    typeof addComposerPillItem === "function"
+      ? addComposerPillItem.call(client, {
+          id: "process-visibility",
+          title: "工作过程",
+          Component: ProcessVisibilityPill,
+        })
+      : () => {};
+
+  let hideProcess = getEnhancerPreferences().hideProcess;
+  let foldsToolCalls = !hideProcess && getEnhancerPreferences().paseoToolFolding && hostFoldsToolCalls();
+  let hidesReasoning = hideProcess || (foldsToolCalls && !getEnhancerPreferences().overviewReasoning);
 
   // Live chat timeline interception: render real tool calls, reasoning, and todos with enhanced UI.
   const registerToolTransformer = () => client.addTimelineTransformer({
@@ -87,8 +126,12 @@ export default function contribute(client: PluginClientContext) {
     query: { itemType: "tool_call" },
     transform({ item, phase }) {
       if (item.type !== "tool_call") return undefined;
-      // Paseo can fold only its own tool rows. A plugin row breaks the run.
-      if (foldsToolCalls) return undefined;
+      if (hideProcess) {
+        if (!shouldKeepToolWhenHidden(item)) return { items: [] };
+      } else if (foldsToolCalls) {
+        // Paseo can fold only its own tool rows. A plugin row breaks the run.
+        return undefined;
+      }
       return {
         items: [
           {
@@ -175,27 +218,6 @@ export default function contribute(client: PluginClientContext) {
     refreshReasoningTransformer();
   });
   let stopObservingHost: (() => void) | undefined;
-  const refreshToolFolding = () => {
-    const preferences = getEnhancerPreferences();
-    if (preferences.paseoToolFolding) {
-      stopObservingHost ??= observeHostToolFolding(refreshToolFolding);
-    } else {
-      stopObservingHost?.();
-      stopObservingHost = undefined;
-    }
-    const nextFoldsToolCalls = preferences.paseoToolFolding && hostFoldsToolCalls();
-    const nextHidesReasoning = nextFoldsToolCalls && !preferences.overviewReasoning;
-    if (nextFoldsToolCalls === foldsToolCalls && nextHidesReasoning === hidesReasoning) return;
-    foldsToolCalls = nextFoldsToolCalls;
-    hidesReasoning = nextHidesReasoning;
-    // A new transformer identity invalidates Paseo's cached rows.
-    removeToolTransformer();
-    removeReasoningTransformer();
-    removeToolTransformer = registerToolTransformer();
-    removeReasoningTransformer = registerReasoningTransformer();
-  };
-  const unsubscribePreferences = subscribeEnhancerPreferences(refreshToolFolding);
-  refreshToolFolding();
 
   const removeReasoningRenderer = client.addTimelineRenderer({
     kind: "omp-reasoning",
@@ -214,6 +236,7 @@ export default function contribute(client: PluginClientContext) {
     query: { itemType: "todo" },
     transform({ item }) {
       if (item.type !== "todo") return undefined;
+      if (hideProcess) return { items: [] };
       const key = checklistKey(item.items);
       if (getEnhancerPreferences().liveChecklist && isSupersededChecklist(key)) return { items: [] };
       return {
@@ -234,6 +257,42 @@ export default function contribute(client: PluginClientContext) {
     removeTodoTransformer();
     removeTodoTransformer = registerTodoTransformer();
   };
+
+  const refreshProcessVisibility = () => {
+    const preferences = getEnhancerPreferences();
+    if (!preferences.hideProcess && preferences.paseoToolFolding) {
+      stopObservingHost ??= observeHostToolFolding(refreshProcessVisibility);
+    } else {
+      stopObservingHost?.();
+      stopObservingHost = undefined;
+    }
+    const nextHideProcess = preferences.hideProcess;
+    const nextFoldsToolCalls = !nextHideProcess && preferences.paseoToolFolding && hostFoldsToolCalls();
+    const nextHidesReasoning = nextHideProcess || (nextFoldsToolCalls && !preferences.overviewReasoning);
+    if (
+      nextHideProcess === hideProcess &&
+      nextFoldsToolCalls === foldsToolCalls &&
+      nextHidesReasoning === hidesReasoning
+    ) {
+      return;
+    }
+    const todoChanged = nextHideProcess !== hideProcess;
+    hideProcess = nextHideProcess;
+    foldsToolCalls = nextFoldsToolCalls;
+    hidesReasoning = nextHidesReasoning;
+    // A new transformer identity invalidates Paseo's cached rows.
+    removeToolTransformer();
+    removeReasoningTransformer();
+    removeToolTransformer = registerToolTransformer();
+    removeReasoningTransformer = registerReasoningTransformer();
+    if (todoChanged) {
+      clearTimeout(todoRefresh);
+      todoRefresh = undefined;
+      refreshTodoTransformer();
+    }
+  };
+  const unsubscribePreferences = subscribeEnhancerPreferences(refreshProcessVisibility);
+  refreshProcessVisibility();
   // Refresh at most once per frame. A timer, not a frame callback, also runs in a hidden window.
   const stopSupersededWatch = subscribeSupersededChecklist(() => {
     if (todoRefresh !== undefined || !getEnhancerPreferences().liveChecklist) return;
@@ -449,5 +508,6 @@ export default function contribute(client: PluginClientContext) {
     removeAssistantRenderer();
     removeErrorTransformer();
     removeNoticeRenderer();
+    removeProcessPill();
   };
 }
