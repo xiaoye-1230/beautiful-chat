@@ -242,7 +242,6 @@ interface MarkdownStyles {
   itemText: TextStyle;
   itemTextDone: TextStyle;
   quote: ViewStyle;
-  quoteText: TextStyle;
   codeBlock: ViewStyle;
   rule: ViewStyle;
   tableScroll: ViewStyle;
@@ -349,24 +348,9 @@ function renderBlock(
     case "quote":
       return (
         <View key={key} style={styles.quote}>
-          {block.paragraphs.map((spans, index) => {
-            const raw = block.rawParagraphs?.[index];
-            if (raw !== undefined) {
-              return (
-                <HostMarkdown
-                  key={`${key}q${index}`}
-                  source={raw}
-                  fallback={inlineToText(spans)}
-                  style={styles.quoteText}
-                />
-              );
-            }
-            return (
-              <Text key={`${key}q${index}`} selectable style={styles.quoteText}>
-                {renderInline(spans, `${key}q${index}`, context)}
-              </Text>
-            );
-          })}
+          {block.blocks.map((child, index) =>
+            renderBlock(child, `${key}q${index}`, index === 0, context),
+          )}
         </View>
       );
 
@@ -1021,17 +1005,14 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
       textDecorationLine: "line-through",
     },
     quote: {
-      borderLeftWidth: 2,
-      borderLeftColor: withAlpha(tokens.foregroundMuted, 0.5),
-      paddingLeft: 10,
-      gap: 5,
-    },
-    quoteText: {
-      fontFamily: bodyFont,
-      fontSize: metrics.bodySize,
-      lineHeight: metrics.bodyLineHeight,
-      fontStyle: "italic",
-      color: tokens.foregroundMuted,
+      borderLeftWidth: 3,
+      borderLeftColor: withAlpha(tokens.foregroundMuted, 0.45),
+      backgroundColor: withAlpha(tokens.foregroundMuted, 0.06),
+      borderRadius: 6,
+      paddingLeft: 12,
+      paddingRight: 10,
+      paddingVertical: 8,
+      gap: metrics.blockGap,
     },
     codeBlock: {
       marginVertical: 1,

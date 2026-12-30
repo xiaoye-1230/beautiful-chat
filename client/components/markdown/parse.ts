@@ -54,7 +54,7 @@ export type MdBlock =
   | { kind: "heading"; level: MdHeadingLevel; spans: MdInline[] }
   | { kind: "paragraph"; spans: MdInline[]; raw?: string }
   | { kind: "list"; ordered: boolean; items: MdListItem[] }
-  | { kind: "quote"; paragraphs: MdInline[][]; rawParagraphs?: Array<string | undefined> }
+  | { kind: "quote"; blocks: MdBlock[] }
   | { kind: "code"; code: string; language: string }
   | { kind: "math"; tex: string; raw: string }
   | { kind: "rule" }
@@ -325,28 +325,10 @@ function readQuote(
     index++;
   }
 
-  const paragraphs: MdInline[][] = [];
-  const rawParagraphs: Array<string | undefined> = [];
-  let run: string[] = [];
-  const flushRun = () => {
-    if (run.length === 0) return;
-    const joined = options.prompt ? run.join("\n") : joinSoft(run);
-    const spans = parseInline(joined, 0, options);
-    paragraphs.push(spans);
-    rawParagraphs.push(hasMathSpan(spans) ? joined : undefined);
-    run = [];
-  };
-  for (const line of collected) {
-    if (line.trim() === "") {
-      flushRun();
-      continue;
-    }
-    run.push(line);
-  }
-  flushRun();
-
-  const hasRaw = rawParagraphs.some((r) => r !== undefined);
-  out.push({ kind: "quote", paragraphs, ...(hasRaw ? { rawParagraphs } : {}) });
+  const blocks = collected.some((line) => line.trim() !== "")
+    ? parseMarkdown(collected.join("\n"), options)
+    : [];
+  out.push({ kind: "quote", blocks });
   return index === start ? start + 1 : index;
 }
 
