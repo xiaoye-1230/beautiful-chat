@@ -76,12 +76,7 @@ const IMPORTANT_HIDDEN_TOOLS = new Set([
  */
 export function shouldKeepToolWhenHidden(item: {
   name: string;
-  status: string;
-  error?: unknown;
 }): boolean {
-  if (item.status === "failed") return true;
-  if (typeof item.error === "string" && item.error.trim().length > 0) return true;
-  if (item.error && typeof item.error === "object") return true;
   return IMPORTANT_HIDDEN_TOOLS.has(item.name.trim().toLowerCase());
 }
 

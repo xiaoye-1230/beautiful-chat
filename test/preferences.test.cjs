@@ -505,7 +505,7 @@ test("userBubbleVariant defaults to glass and persists all four variants", async
   assert.throws(() => first.updateEnhancerPreferences({ userBubbleVariant: "unknown" }));
 });
 
-test("hideProcess defaults to true, keeps failed and ask calls, and toggles live", async () => {
+test("hideProcess defaults to true, keeps ask calls, folds failed calls, and toggles live", async () => {
   const server = host();
   const h = harness("web");
   const cleanup = h.contribute(server.rpc);
@@ -530,11 +530,13 @@ test("hideProcess defaults to true, keeps failed and ask calls, and toggles live
       { items: [] },
     );
 
-    const failed = tool().transform({
-      item: { type: "tool_call", name: "bash", status: "failed", error: "exit 1" },
-      phase: "complete",
-    });
-    assert.equal(failed.items.length, 1);
+    assert.deepEqual(
+      tool().transform({
+        item: { type: "tool_call", name: "bash", status: "failed", error: "exit 1" },
+        phase: "complete",
+      }),
+      { items: [] },
+    );
 
     const ask = tool().transform({
       item: { type: "tool_call", name: "ask_question", status: "running" },

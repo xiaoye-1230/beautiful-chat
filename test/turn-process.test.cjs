@@ -62,7 +62,7 @@ function loadTurnProcess() {
   return load("client/components/turn-process.tsx");
 }
 
-test("computeTurnProcessSnapshot partitions by user_message, excludes failed/ask, and keeps latest todo", () => {
+test("computeTurnProcessSnapshot partitions by user_message, includes failed calls, excludes ask, and keeps latest todo", () => {
   const { computeTurnProcessSnapshot, matchTurnForUserMessage, formatTurnProcessSummary } =
     loadTurnProcess();
 
@@ -162,11 +162,11 @@ test("computeTurnProcessSnapshot partitions by user_message, excludes failed/ask
   assert.ok(turn1);
   assert.equal(turn1.hasAssistantReply, true);
   assert.equal(turn1.hasRunningTool, false);
-  // Reasoning + read + latest todo (failed bash and ask_question stay outside)
-  assert.equal(turn1.items.length, 3);
-  assert.equal(turn1.items[2].kind, "todo");
-  assert.equal(turn1.items[2].items[0].text, "new");
-  assert.equal(formatTurnProcessSummary(turn1, false), "读取了 1 个文件、1 段思考");
+  // Reasoning + read + failed bash + latest todo (only ask_question stays outside)
+  assert.equal(turn1.items.length, 4);
+  assert.equal(turn1.items[3].kind, "todo");
+  assert.equal(turn1.items[3].items[0].text, "new");
+  assert.equal(formatTurnProcessSummary(turn1, false), "读取了 1 个文件、执行了 1 条命令、1 段思考");
 
   const turn2 = matchTurnForUserMessage(snapshot, {
     clientMessageId: "client-2",
