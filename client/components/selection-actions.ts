@@ -59,14 +59,40 @@ const COMPOSER_SELECTOR = "[data-composer-input]";
 
 const GAP = 8;
 const RESET_LABEL_MS = 1400;
+const SELECTION_BAR_SELECTOR = "[data-bcselectionbar]";
+const GLOBAL_DISPOSE_KEY = "__bcSelectionBarDispose";
 
 let activeClient: PluginClientContext | null = null;
 
+function cleanupStaleSelectionBars(): void {
+  const g = globalThis as Record<string, unknown>;
+  const previousDispose = g[GLOBAL_DISPOSE_KEY];
+  if (typeof previousDispose === "function") {
+    g[GLOBAL_DISPOSE_KEY] = undefined;
+    try {
+      (previousDispose as () => void)();
+    } catch {
+      // Ignore cleanup errors from an older reloaded bundle.
+    }
+  }
+  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+    for (const stale of document.querySelectorAll(SELECTION_BAR_SELECTOR)) {
+      stale.remove();
+    }
+  }
+}
+
 /** Registers the Paseo client context so "Add to chat" can use `client.composers({ agentId })`. */
 export function installSelectionActions(client: PluginClientContext): () => void {
+  cleanupStaleSelectionBars();
   activeClient = client;
   return () => {
     if (activeClient === client) activeClient = null;
+    if (controller) {
+      const current = controller;
+      controller = null;
+      current.dispose();
+    }
   };
 }
 
@@ -219,7 +245,7 @@ const BAR_CSS = `
   border-style: solid;
   border-width: 1px;
   border-radius: ${radius.block}px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
   font-size: 12px;
   line-height: 16px;
   user-select: none;
@@ -251,6 +277,7 @@ interface Bar {
 }
 
 function createBar(): Bar {
+  cleanupStaleSelectionBars();
   const host = document.createElement("div");
   host.setAttribute("data-bcselectionbar", "");
   // Host-app rules can match a bare `div`, so the placement properties are set
@@ -345,6 +372,9 @@ function createBar(): Bar {
       bar.style.backgroundColor = tokens.surface0;
       bar.style.backgroundImage = `linear-gradient(${tokens.surface2}, ${tokens.surface2})`;
       bar.style.borderColor = tokens.border;
+      bar.style.boxShadow = tokens.isDark
+        ? "0 8px 24px rgba(0, 0, 0, 0.42)"
+        : "0 4px 14px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06)";
       bar.style.fontFamily = tokens.fontUi;
       copyButton.style.color = tokens.foreground;
       addButton.style.color = tokens.accent;
@@ -425,18 +455,23 @@ function startController(): Controller {
   window.addEventListener("scroll", schedule, true);
   window.addEventListener("resize", schedule);
 
+  const dispose = () => {
+    window.clearTimeout(pending);
+    document.removeEventListener("selectionchange", schedule);
+    document.removeEventListener("pointerdown", onPointerDown, true);
+    document.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("scroll", schedule, true);
+    window.removeEventListener("resize", schedule);
+    bar.dispose();
+    const g = globalThis as Record<string, unknown>;
+    if (g[GLOBAL_DISPOSE_KEY] === dispose) g[GLOBAL_DISPOSE_KEY] = undefined;
+  };
+  (globalThis as Record<string, unknown>)[GLOBAL_DISPOSE_KEY] = dispose;
+
   return {
     bar,
     refs: 0,
-    dispose() {
-      window.clearTimeout(pending);
-      document.removeEventListener("selectionchange", schedule);
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("scroll", schedule, true);
-      window.removeEventListener("resize", schedule);
-      bar.dispose();
-    },
+    dispose,
   };
 }
 
