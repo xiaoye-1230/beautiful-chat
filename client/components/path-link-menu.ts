@@ -250,9 +250,9 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     client
       .rpc(revealPathRpc, { ...context, path, open, ...(confirmed ? { confirmed } : {}) })
       .then((result) => {
-        if (result.error) showError(`Could not ${open ? "open" : "show"} ${path}: ${result.error}`);
+        if (result.error) showError(`无法${open ? "打开" : "显示"} ${path}：${result.error}`);
       })
-      .catch((error: unknown) => showError(`Could not ${open ? "open" : "show"} ${path}: ${String(error)}`));
+      .catch((error: unknown) => showError(`无法${open ? "打开" : "显示"} ${path}：${String(error)}`));
   };
 
   const showOpenDialog = (policy: OpenPathPolicy, context: PathContext) => {
@@ -268,7 +268,7 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     const title = document.createElement("h2");
     title.id = "open-path-title";
     title.className = "title";
-    title.textContent = "Open in Default App?";
+    title.textContent = "用默认应用打开？";
     const target = document.createElement("p");
     target.id = "open-path-target";
     target.className = "path";
@@ -277,7 +277,7 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     const location = document.createElement("p");
     location.id = "open-path-location";
     location.className = "path";
-    location.textContent = "The file opens on the computer that runs the Paseo daemon.";
+    location.textContent = "文件将在运行 Paseo 守护进程的电脑上打开。";
     dialog.append(title, target, location);
     dialog.setAttribute("aria-describedby", "open-path-target open-path-location");
 
@@ -288,23 +288,23 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
       warning.id = "open-path-warning";
       warning.className = "warning";
       const warnings: string[] = [];
-      if (risky) warnings.push("This file can run code. Open it only if you trust it.");
-      if (policy.outsideWorkingFolder === true) warnings.push("This path is outside the working folder.");
-      if (policy.outsideWorkingFolder === null) warnings.push("The agent's working folder is unknown. Every open requires confirmation.");
+      if (risky) warnings.push("此文件可能执行代码，请仅在信任时打开。");
+      if (policy.outsideWorkingFolder === true) warnings.push("该路径位于工作目录之外。");
+      if (policy.outsideWorkingFolder === null) warnings.push("无法确定智能体的工作目录，每次打开都需要确认。");
       warning.textContent = warnings.join(" ");
       dialog.appendChild(warning);
       dialog.setAttribute("aria-describedby", "open-path-target open-path-location open-path-warning");
     } else {
       const label = document.createElement("label");
       label.className = "remember";
-      label.append(remember, "Don't ask again");
+      label.append(remember, "不再提示");
       dialog.appendChild(label);
     }
     const actions = document.createElement("div");
     actions.className = "actions";
-    const cancel = buttonFor("Cancel", () => {});
+    const cancel = buttonFor("取消", () => {});
     cancel.autofocus = true;
-    actions.append(cancel, buttonFor("Open", () => {
+    actions.append(cancel, buttonFor("打开", () => {
       if (!alwaysAsk && remember.checked) updateEnhancerPreferences({ confirmOpenPath: false });
       shell(path, context, true, alwaysAsk ? true : undefined);
     }));
@@ -320,10 +320,10 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     client.rpc(revealPathRpc, { ...context, path, check: true })
       .then((result) => {
         if (disposed) return;
-        if (result.error) showError(`Could not open ${path}: ${result.error}`);
+        if (result.error) showError(`无法打开 ${path}：${result.error}`);
         else if (result.policy) showOpenDialog(result.policy, context);
       })
-      .catch((error: unknown) => showError(`Could not open ${path}: ${String(error)}`));
+      .catch((error: unknown) => showError(`无法打开 ${path}：${String(error)}`));
   };
 
   const showMenu = (
@@ -340,25 +340,25 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     menu.style.display = "flex";
     const canOpenInApp = Boolean(context.workspaceId && canOpenInWorkspaceFilePanel(client));
     if (canOpenInApp && (ABSOLUTE_PATH.test(path) || context.cwd)) {
-      addItem("Open in Paseo", () => {
+      addItem("在 Paseo 中打开", () => {
         if (!openInWorkspaceFilePanel(context.workspaceId, path, context.cwd, client)) {
-          showError(`Could not open ${path} in Paseo.`);
+          showError(`无法在 Paseo 中打开 ${path}。`);
         }
       });
       if (toWorkspaceRelativePath(path, context.cwd)) {
-        addItem("Reveal in Explorer", () => {
+        addItem("在资源管理器中显示", () => {
           if (!revealInWorkspaceFilesPanel(context.workspaceId, path, context.cwd, client)) {
-            showError(`Could not reveal ${path} in Explorer.`);
+            showError(`无法在资源管理器中定位 ${path}。`);
           }
         });
       }
     }
-    if (selected) addItem("Copy Selection", () => void copyText(selected));
-    addItem("Copy Path", () => void copyText(path));
+    if (selected) addItem("复制选中内容", () => void copyText(selected));
+    addItem("复制路径", () => void copyText(path));
     // Without an agent folder, relative paths remain copy-only.
     if (ABSOLUTE_PATH.test(path) || context.cwd) {
-      addItem("Open in Default App", () => confirmOpen(path, context));
-      addItem("Show in File Manager", () => shell(path, context, false));
+      addItem("用默认应用打开", () => confirmOpen(path, context));
+      addItem("在文件管理器中显示", () => shell(path, context, false));
     }
 
     const paletteSource = anchor ?? document.body;
