@@ -50,6 +50,23 @@ export function isExternalLink(href: string): boolean {
 }
 
 /**
+ * Returns a safe `http:` or `https:` URL when an inline code span's entire
+ * text is a single web URL (for example `` `http://127.0.0.1:8123/` ``), or
+ * `null` for commands, multi-token snippets, or non-web schemes.
+ */
+export function extractCodeSpanUrl(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed || /\s/.test(trimmed) || CONTROL_CHARS.test(trimmed)) return null;
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const protocol = new URL(trimmed).protocol;
+    return protocol === "http:" || protocol === "https:" ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Converts a `file://` URL into a local filesystem path, percent-decoding
  * escapes, stripping the extra leading slash on Windows drive paths
  * (`/C:/...` -> `C:/...`), and preserving `#L10-L20` line selectors.

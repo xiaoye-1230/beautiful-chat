@@ -620,3 +620,18 @@ test("installPathLinkMenu + openPathLinkMenu: opens path menu at pointer positio
   dispose();
   assert.equal(openPathLinkMenu("/tmp/guide.md", {}), false);
 });
+
+test("MarkdownView: inline code spans containing a single http(s) URL open via openLink", () => {
+  const result = renderMarkdown(
+    "服务跑在 **`http://127.0.0.1:8123/`**，命令 `curl http://127.0.0.1:8123/` 和 `javascript:alert(1)` 不跳。",
+    { platform: "web" },
+  );
+  const links = result.findAll(result.tree, (node) => node.props?.accessibilityRole === "link");
+  assert.equal(links.length, 1);
+  assert.equal(links[0].props.href, "http://127.0.0.1:8123/");
+  assert.equal(links[0].props.children, "http://127.0.0.1:8123/");
+  let prevented = false;
+  links[0].props.onPress({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.deepEqual(result.openedExternal, ["http://127.0.0.1:8123/"]);
+});

@@ -16,7 +16,7 @@ import {
   type MdAlign, type MdBlock, type MdInline,
   type MdListItem,
 } from "./parse";
-import { classifyMarkdownLink } from "./link-target";
+import { classifyMarkdownLink, extractCodeSpanUrl } from "./link-target";
 import { HostMarkdown } from "./host-markdown";
 import { MarkdownImage } from "./markdown-image";
 import { estimateTextWidth, fitColumnWidths, MIN_FIT_COLUMN, TABLE_END_PADDING } from "./table-layout";
@@ -686,6 +686,25 @@ function renderInline(
       case "text":
         return span.text;
       case "codeSpan": {
+        const codeUrl = !context.inLink ? extractCodeSpanUrl(span.text) : null;
+        if (codeUrl !== null) {
+          const web = Platform.OS === "web";
+          return (
+            <Text
+              key={key}
+              selectable
+              accessibilityRole="link"
+              {...(web ? ({ href: codeUrl } as object) : {})}
+              onPress={(event) => {
+                if (web) event.preventDefault?.();
+                openLink(codeUrl);
+              }}
+              style={[styles.codeSpan, styles.link]}
+            >
+              {span.text}
+            </Text>
+          );
+        }
         // The host draws an inline-code path as a link too, so a path or root
         // filename the author wrapped in backticks keeps the same affordance.
         const codePath = onRevealFile ? isFilePathToken(span.text, { allowBare: true }) : null;
