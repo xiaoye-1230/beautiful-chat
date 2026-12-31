@@ -40,7 +40,12 @@ import {
   useReasoningRowVisible,
 } from "./components/reasoning-live";
 import { AssistantFooter } from "./components/turn-footer";
-import { TurnProcessBar } from "./components/turn-process";
+import { AiImageStrip } from "./components/ai-image-strip";
+import {
+  extractPureImageMessage,
+  TurnProcessBar,
+  useAssistantImageBatch,
+} from "./components/turn-process";
 import { SystemCard } from "./components/system-card";
 import { parseSystemEnvelope } from "./system-envelope";
 import { useIsTimelineTail } from "./timeline-tail";
@@ -361,11 +366,31 @@ export function LiveAssistantRenderer({
   // hosts send them as synthetic tool calls instead (see `tool-call-data.ts`);
   // the parse stays for rows recorded by older hosts.
   const envelope = useMemo(() => parseSystemEnvelope(item.data.text), [item.data.text]);
+  const pureImages = useMemo(
+    () => (envelope ? null : extractPureImageMessage(item.data.text)),
+    [envelope, item.data.text],
+  );
+  const imageBatch = useAssistantImageBatch(
+    agentId,
+    item.data.text,
+    timestamp.getTime(),
+    pureImages !== null,
+  );
+
+  if (pureImages !== null && imageBatch.kind === "follower") {
+    return null;
+  }
 
   return (
     <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
       {envelope ? (
         <SystemCard envelope={envelope} tokens={tokens} />
+      ) : pureImages !== null ? (
+        <AiImageStrip
+          images={imageBatch.kind === "leader" ? imageBatch.images : pureImages}
+          tokens={tokens}
+          cwd={cwd ?? null}
+        />
       ) : (
         <MarkdownView
           text={item.data.text}
@@ -377,7 +402,7 @@ export function LiveAssistantRenderer({
           onRevealFile={revealFile}
         />
       )}
-      {isTail && !envelope ? (
+      {isTail && !envelope && pureImages === null ? (
         <AssistantFooter text={item.data.text} at={timestamp} tokens={tokens} />
       ) : null}
       <ChecklistFeed agentId={agentId} />

@@ -199,3 +199,40 @@ test("matchTurnForUserMessage falls back to text + timestamp and formats reasoni
   assert.equal(formatTurnProcessSummary(turn, true), "正在思考…");
   assert.equal(formatTurnProcessSummary(turn, false), "思考过程");
 });
+
+test("computeTurnProcessSnapshot groups consecutive pure-image assistant messages across hidden tools", () => {
+  const { computeTurnProcessSnapshot, matchAssistantImageBatch, extractPureImageMessage } =
+    loadTurnProcess();
+
+  assert.deepEqual(extractPureImageMessage("![Image](file:///tmp/a.jpg)"), [
+    { src: "file:///tmp/a.jpg", alt: "Image" },
+  ]);
+  assert.equal(extractPureImageMessage("看这张图 ![Image](file:///tmp/a.jpg)"), null);
+
+  const img1 = "![Image](file:///tmp/1.jpg)";
+  const img2 = "![Image](file:///tmp/2.jpg)";
+  const img3 = "![Image](file:///tmp/3.png)";
+  const snapshot = computeTurnProcessSnapshot([
+    { kind: "user_message", id: "u1", at: 1000, seq: 1, order: 1, text: "Check screenshots" },
+    { kind: "assistant_message", id: "a0", at: 1100, seq: 2, order: 2, text: "明白，先看图。" },
+    { kind: "tool_call", id: "t1", at: 1200, seq: 3, order: 3, payload: { name: "read", status: "completed" } },
+    { kind: "assistant_message", id: "a1", at: 1300, seq: 4, order: 4, text: img1 },
+    { kind: "tool_call", id: "t2", at: 1400, seq: 5, order: 5, payload: { name: "read", status: "completed" } },
+    { kind: "assistant_message", id: "a2", at: 1500, seq: 6, order: 6, text: img2 },
+    { kind: "reasoning", id: "r1", at: 1600, seq: 7, order: 7, text: "Looking at image 3" },
+    { kind: "assistant_message", id: "a3", at: 1700, seq: 8, order: 8, text: img3 },
+    { kind: "assistant_message", id: "a4", at: 1800, seq: 9, order: 9, text: "你说得对，都没加。" },
+  ]);
+
+  assert.equal(snapshot.imageBatches.length, 1);
+  assert.equal(snapshot.imageBatches[0].images.length, 3);
+
+  const leader = matchAssistantImageBatch(snapshot, img1, 1300);
+  assert.equal(leader.kind, "leader");
+  assert.deepEqual(
+    leader.images.map((i) => i.src),
+    ["file:///tmp/1.jpg", "file:///tmp/2.jpg", "file:///tmp/3.png"],
+  );
+  assert.deepEqual(matchAssistantImageBatch(snapshot, img2, 1500), { kind: "follower" });
+  assert.deepEqual(matchAssistantImageBatch(snapshot, img3, 1700), { kind: "follower" });
+});

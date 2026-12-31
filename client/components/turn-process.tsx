@@ -12,6 +12,7 @@ import {
 } from "../tool-call-data";
 import { toTaskListData } from "./checklist-live";
 import { Glyph } from "./glyph";
+import { parseMarkdown } from "./markdown/parse";
 import { Rotate } from "./motion";
 import { PulseDot } from "./pulse-dot";
 import { ReasoningTrace } from "./reasoning-trace";
@@ -77,9 +78,51 @@ export interface TurnProcessGroup {
   hasAssistantReply: boolean;
 }
 
+export interface AssistantImageRef {
+  src: string;
+  alt: string;
+}
+
+export interface AssistantImageBatch {
+  id: string;
+  members: Array<{ text: string; at: number }>;
+  images: AssistantImageRef[];
+}
+
+export type AssistantImageBatchRole =
+  | { kind: "leader"; images: AssistantImageRef[] }
+  | { kind: "follower" }
+  | { kind: "standalone" };
+
 export interface TurnProcessSnapshot {
   turns: TurnProcessGroup[];
   latestTurnIndex: number;
+  imageBatches: AssistantImageBatch[];
+}
+
+/**
+ * Returns the image spans when an assistant message consists solely of one or
+ * more Markdown images (the format Paseo's daemon emits for viewed images or
+ * tool screenshots), or `null` if the message contains any prose or other block.
+ */
+export function extractPureImageMessage(text: string): AssistantImageRef[] | null {
+  if (!text.includes("![")) return null;
+  const blocks = parseMarkdown(text, { marks: false, prompt: false });
+  if (blocks.length === 0) return null;
+  const images: AssistantImageRef[] = [];
+  for (const block of blocks) {
+    if (block.kind !== "paragraph") return null;
+    for (const span of block.spans) {
+      if (span.kind === "image") {
+        images.push({ src: span.src, alt: span.alt });
+      } else if (span.kind === "text" && span.text.trim() === "") {
+        continue;
+      } else {
+        return null;
+      }
+    }
+  }
+  return images.length > 0 ? images : null;
 }
 
 export interface UserMessageMatchTarget {
@@ -137,6 +180,8 @@ export function computeTurnProcessSnapshot(
 ): TurnProcessSnapshot {
   const ordered = [...entries].sort(compareEntries);
   const turns: TurnProcessGroup[] = [];
+  const imageBatches: AssistantImageBatch[] = [];
+  let currentImageBatch: AssistantImageBatch | null = null;
   let current: TurnProcessGroup | null = null;
   let turnIndex = 0;
 
@@ -155,6 +200,7 @@ export function computeTurnProcessSnapshot(
 
   for (const entry of ordered) {
     if (entry.kind === "user_message") {
+      currentImageBatch = null;
       turnIndex += 1;
       current = {
         turnIndex,
@@ -177,14 +223,33 @@ export function computeTurnProcessSnapshot(
 
     const turn = ensureTurn();
     if (entry.kind === "assistant_message") {
-      if ((entry.text ?? "").trim().length > 0) {
+      const text = entry.text ?? "";
+      const pureImages = extractPureImageMessage(text);
+      if (pureImages) {
+        if (!currentImageBatch) {
+          currentImageBatch = {
+            id: entry.id,
+            members: [],
+            images: [],
+          };
+          imageBatches.push(currentImageBatch);
+        }
+        currentImageBatch.members.push({ text, at: entry.at });
+        currentImageBatch.images.push(...pureImages);
+        continue;
+      }
+      if (text.trim().length > 0) {
+        currentImageBatch = null;
         turn.hasAssistantReply = true;
       }
       continue;
     }
 
     if (entry.kind === "tool_call" && entry.payload) {
-      if (shouldKeepToolWhenHidden(entry.payload)) continue;
+      if (shouldKeepToolWhenHidden(entry.payload)) {
+        currentImageBatch = null;
+        continue;
+      }
       const callout = buildToolCalloutData(entry.payload);
       const displayCallout: ToolCalloutData =
         callout.tool === "system" ? { ...callout, tool: "note" } : callout;
@@ -242,7 +307,61 @@ export function computeTurnProcessSnapshot(
   return {
     turns,
     latestTurnIndex: turns.length > 0 ? turns[turns.length - 1]!.turnIndex : 0,
+    imageBatches,
   };
+}
+
+/**
+ * Resolves whether a pure-image assistant message leads a merged horizontal
+ * strip, is folded into an earlier leader, or renders standalone while the
+ * feed is still backfilling.
+ */
+export function matchAssistantImageBatch(
+  snapshot: TurnProcessSnapshot | undefined,
+  text: string,
+  timestampMs: number,
+): AssistantImageBatchRole {
+  if (!snapshot) return { kind: "standalone" };
+  let bestBatch: AssistantImageBatch | null = null;
+  let bestMemberIndex = -1;
+  let bestDiff = Infinity;
+
+  for (const batch of snapshot.imageBatches) {
+    for (let i = 0; i < batch.members.length; i++) {
+      const member = batch.members[i]!;
+      if (member.text !== text) continue;
+      const diff = Math.abs(member.at - timestampMs);
+      if (diff <= MATCH_TIME_WINDOW_MS && diff < bestDiff) {
+        bestBatch = batch;
+        bestMemberIndex = i;
+        bestDiff = diff;
+      }
+    }
+  }
+
+  if (!bestBatch || bestMemberIndex < 0) return { kind: "standalone" };
+  if (bestMemberIndex === 0) return { kind: "leader", images: bestBatch.images };
+  return { kind: "follower" };
+}
+
+export function useAssistantImageBatch(
+  agentId: string,
+  text: string,
+  timestampMs: number,
+  enabled: boolean,
+): AssistantImageBatchRole {
+  const paseo = usePaseo();
+  useEffect(() => (enabled ? acquireTurnProcessFeed(paseo, agentId) : undefined), [
+    enabled,
+    paseo,
+    agentId,
+  ]);
+  const readSnapshot = useCallback(() => feeds.get(agentId)?.snapshot, [agentId]);
+  const snapshot = useSyncExternalStore(subscribe, readSnapshot, readSnapshot);
+  return useMemo(
+    () => (enabled ? matchAssistantImageBatch(snapshot, text, timestampMs) : { kind: "standalone" }),
+    [enabled, snapshot, text, timestampMs],
+  );
 }
 
 /** Matches a rendered `user_message` row to its turn group in the feed. */

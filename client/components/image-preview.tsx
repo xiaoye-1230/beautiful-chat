@@ -196,7 +196,8 @@ export function ImagePreview({
   );
 
   const chips: string[] = [];
-  if (compact) {
+  const narrowCard = compact || box.cardWidth <= 240;
+  if (narrowCard) {
     if (file?.width && file.height) chips.push(`${file.width}×${file.height}`);
     else if (file?.bytes) chips.push(formatBytes(file.bytes));
   } else {
