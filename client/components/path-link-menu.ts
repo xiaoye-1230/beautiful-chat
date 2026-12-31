@@ -326,6 +326,16 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
       .catch((error: unknown) => showError(`无法打开 ${path}：${String(error)}`));
   };
 
+  const isMacPlatform = (): boolean => {
+    if (typeof navigator === "undefined") return false;
+    const platform =
+      (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ??
+      navigator.platform ??
+      navigator.userAgent ??
+      "";
+    return /mac/i.test(platform);
+  };
+
   const showMenu = (
     path: string,
     context: PathContext,
@@ -346,19 +356,19 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
         }
       });
       if (toWorkspaceRelativePath(path, context.cwd)) {
-        addItem("在资源管理器中显示", () => {
+        addItem("在文件树中定位", () => {
           if (!revealInWorkspaceFilesPanel(context.workspaceId, path, context.cwd, client)) {
-            showError(`无法在资源管理器中定位 ${path}。`);
+            showError(`无法在文件树中定位 ${path}。`);
           }
         });
       }
     }
-    if (selected) addItem("复制选中内容", () => void copyText(selected));
+    if (selected) addItem("复制", () => void copyText(selected));
     addItem("复制路径", () => void copyText(path));
     // Without an agent folder, relative paths remain copy-only.
     if (ABSOLUTE_PATH.test(path) || context.cwd) {
       addItem("用默认应用打开", () => confirmOpen(path, context));
-      addItem("在文件管理器中显示", () => shell(path, context, false));
+      addItem(isMacPlatform() ? "在访达中显示" : "在文件夹中显示", () => shell(path, context, false));
     }
 
     const paletteSource = anchor ?? document.body;

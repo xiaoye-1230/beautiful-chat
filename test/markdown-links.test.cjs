@@ -614,7 +614,7 @@ test("installPathLinkMenu + openPathLinkMenu: opens path menu at pointer positio
   assert.equal(host._props.get("top"), "220px");
   assert.deepEqual(
     menu.children.map((b) => b.textContent),
-    ["复制路径", "用默认应用打开", "在文件管理器中显示"],
+    ["复制路径", "用默认应用打开", process.platform === "darwin" ? "在访达中显示" : "在文件夹中显示"],
   );
 
   dispose();

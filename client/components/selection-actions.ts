@@ -307,24 +307,24 @@ function createBar(): Bar {
     }, RESET_LABEL_MS);
   };
 
-  const copyButton = makeButton("Copy", (button) => {
+  const copyButton = makeButton("复制", (button) => {
     const snapshot = readSelection();
     if (!snapshot) return;
     void copyText(snapshot.text);
-    flash(button, "Copied");
+    flash(button, "已复制");
   });
 
-  const addButton = makeButton("Add to chat", (button) => {
+  const addButton = makeButton("引用到聊天", (button) => {
     const snapshot = readSelection();
     if (!snapshot) return;
     if (insertQuotedIntoComposer(quote(snapshot), snapshot)) {
-      flash(button, "Added");
+      flash(button, "已引用");
       return;
     }
     // No composer on screen — the snippet still reaches the clipboard, and the
     // label says which of the two actions actually happened.
     void copyText(snapshot.text);
-    flash(button, "Copied instead");
+    flash(button, "已复制");
   });
 
   // The bar keeps the selection alive: a press inside it must not move the
