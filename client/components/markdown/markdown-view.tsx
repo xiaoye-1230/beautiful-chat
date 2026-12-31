@@ -277,6 +277,7 @@ interface MarkdownStyles {
   link: TextStyle;
   imageAlt: TextStyle;
   imageParagraph: ViewStyle;
+  imageGallery: ViewStyle;
 }
 
 interface RenderContext {
@@ -318,9 +319,81 @@ export function MarkdownView({
 
   return (
     <View {...selectionSurface} style={styles.root}>
-      {blocks.map((block, index) => renderBlock(block, `b${index}`, index === 0, context))}
+      {renderBlocks(blocks, "b", context)}
     </View>
   );
+}
+
+type MdImageSpan = Extract<MdInline, { kind: "image" }>;
+
+function extractImageOnlyBlock(block: MdBlock): MdImageSpan[] | null {
+  if (block.kind !== "paragraph") return null;
+  const images: MdImageSpan[] = [];
+  for (const span of block.spans) {
+    if (span.kind === "image") {
+      images.push(span);
+    } else if (span.kind === "text" && span.text.trim() === "") {
+      continue;
+    } else {
+      return null;
+    }
+  }
+  return images.length > 0 ? images : null;
+}
+
+function renderBlocks(
+  blocks: MdBlock[],
+  keyPrefix: string,
+  context: RenderContext,
+): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  let index = 0;
+  while (index < blocks.length) {
+    const firstImages = extractImageOnlyBlock(blocks[index]!);
+    if (firstImages) {
+      const grouped: MdImageSpan[] = [...firstImages];
+      let end = index + 1;
+      while (end < blocks.length) {
+        const nextImages = extractImageOnlyBlock(blocks[end]!);
+        if (!nextImages) break;
+        grouped.push(...nextImages);
+        end += 1;
+      }
+      const key = `${keyPrefix}${index}`;
+      if (grouped.length >= 2) {
+        nodes.push(
+          <View key={key} style={context.styles.imageGallery}>
+            {grouped.map((img, i) => (
+              <MarkdownImage
+                key={`${key}g${i}`}
+                src={img.src}
+                alt={img.alt}
+                tokens={context.tokens}
+                cwd={context.cwd}
+                compact
+              />
+            ))}
+          </View>,
+        );
+      } else {
+        const single = grouped[0]!;
+        nodes.push(
+          <MarkdownImage
+            key={key}
+            src={single.src}
+            alt={single.alt}
+            tokens={context.tokens}
+            cwd={context.cwd}
+          />,
+        );
+      }
+      index = end;
+      continue;
+    }
+    nodes.push(renderBlock(blocks[index]!, `${keyPrefix}${index}`, index === 0, context));
+    index += 1;
+  }
+  return nodes;
 }
 
 function renderBlock(
@@ -364,9 +437,7 @@ function renderBlock(
     case "quote":
       return (
         <View key={key} style={styles.quote}>
-          {block.blocks.map((child, index) =>
-            renderBlock(child, `${key}q${index}`, index === 0, context),
-          )}
+          {renderBlocks(block.blocks, `${key}q`, context)}
         </View>
       );
 
@@ -448,10 +519,12 @@ function renderParagraph(
 
   const parts: React.ReactNode[] = [];
   let run: MdInline[] = [];
+  let imageRun: MdImageSpan[] = [];
   const flushRun = (): void => {
     // Whitespace between two images is layout, not prose.
     const prose = run.some((span) => span.kind !== "text" || span.text.trim() !== "");
     if (prose) {
+      flushImages();
       const runKey = `${key}p${parts.length}`;
       parts.push(
         <Text key={runKey} selectable style={styles.paragraph}>
@@ -461,6 +534,38 @@ function renderParagraph(
     }
     run = [];
   };
+  const flushImages = (): void => {
+    if (imageRun.length === 0) return;
+    const runKey = `${key}p${parts.length}`;
+    if (imageRun.length >= 2) {
+      parts.push(
+        <View key={runKey} style={styles.imageGallery}>
+          {imageRun.map((img, i) => (
+            <MarkdownImage
+              key={`${runKey}g${i}`}
+              src={img.src}
+              alt={img.alt}
+              tokens={tokens}
+              cwd={cwd}
+              compact
+            />
+          ))}
+        </View>,
+      );
+    } else {
+      const single = imageRun[0]!;
+      parts.push(
+        <MarkdownImage
+          key={runKey}
+          src={single.src}
+          alt={single.alt}
+          tokens={tokens}
+          cwd={cwd}
+        />,
+      );
+    }
+    imageRun = [];
+  };
 
   for (const span of spans) {
     if (span.kind !== "image") {
@@ -468,17 +573,10 @@ function renderParagraph(
       continue;
     }
     flushRun();
-    parts.push(
-      <MarkdownImage
-        key={`${key}p${parts.length}`}
-        src={span.src}
-        alt={span.alt}
-        tokens={tokens}
-        cwd={cwd}
-      />,
-    );
+    imageRun.push(span);
   }
   flushRun();
+  flushImages();
 
   return (
     <View key={key} style={styles.imageParagraph}>
@@ -1138,6 +1236,12 @@ function buildStyles(tokens: ExtendedThemeTokens, base: VariantMetrics): Markdow
     },
     imageParagraph: {
       gap: 8,
+    },
+    imageGallery: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "flex-start",
+      gap: 10,
     },
   });
 }

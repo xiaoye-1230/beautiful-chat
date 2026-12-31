@@ -13,6 +13,8 @@ interface MarkdownImageProps {
   tokens: ExtendedThemeTokens;
   /** The agent's working directory, for a relative path. */
   cwd: string | null;
+  /** Compact thumbnail layout used when multiple images sit side by side. */
+  compact?: boolean;
 }
 
 /** Where the bytes of a markdown image come from. */
@@ -113,7 +115,7 @@ function useRemoteImage(uri: string | null): ImageFile | null {
  * RPC, exactly as a Read of a `.png` does; a URL or data URI is loaded by the
  * image view itself.
  */
-export function MarkdownImage({ src, alt, tokens, cwd }: MarkdownImageProps) {
+export function MarkdownImage({ src, alt, tokens, cwd, compact = false }: MarkdownImageProps) {
   const source = resolveImageSource(src);
   const filePath = source.kind === "file" ? source.path : undefined;
   const localFile = useImageFile(filePath, cwd);
@@ -127,7 +129,14 @@ export function MarkdownImage({ src, alt, tokens, cwd }: MarkdownImageProps) {
 
   if (source.kind === "none") {
     // Nothing drawable: the alt text is what a reader gets, as in plain markdown.
-    return <ImagePreview path={alt || src} file={{ uri: null, width: null, height: null, bytes: null, error: "No image source" }} tokens={tokens} />;
+    return (
+      <ImagePreview
+        path={alt || src}
+        file={{ uri: null, width: null, height: null, bytes: null, error: "无图片地址" }}
+        tokens={tokens}
+        compact={compact}
+      />
+    );
   }
 
   // The daemon names a materialized image by its content hash, which tells a
@@ -136,8 +145,8 @@ export function MarkdownImage({ src, alt, tokens, cwd }: MarkdownImageProps) {
   const label = source.kind === "file" ? (generic ? baseName(source.path) : alt) : alt || source.uri;
 
   return source.kind === "file" ? (
-    <ImagePreview path={label} file={localFile} tokens={tokens} onReveal={reveal} />
+    <ImagePreview path={label} file={localFile} tokens={tokens} onReveal={reveal} compact={compact} />
   ) : (
-    <ImagePreview path={label} file={remoteFile} tokens={tokens} />
+    <ImagePreview path={label} file={remoteFile} tokens={tokens} compact={compact} />
   );
 }
